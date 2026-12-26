@@ -1,9 +1,9 @@
-# Photoshop on Wine: Radeon compatibility notes
+# Photoshop 28.0 (2027) + Camera Raw 19.0 on Wine / Radeon
 
 An unofficial, source-only compatibility project. It does not install Photoshop,
 replace activation, or ship any Adobe, Microsoft or user files.
 
-[Český návod](docs/README.cs.md) · [Build and launch](docs/build.md) · [Licenses](docs/licenses.md)
+[Český návod](docs/README.cs.md) · [CachyOS: exact build steps](docs/cachyos.md) · [General build notes](docs/build.md) · [Licenses](docs/licenses.md)
 
 ## What was tested
 

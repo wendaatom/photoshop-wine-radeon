@@ -1,4 +1,4 @@
-# Český návod: Photoshop a Radeon pod Wine
+# Photoshop 28.0 (2027) + Camera Raw 19.0 pod Wine na Radeonu
 
 Toto je **veřejný zdrojový projekt**, ne kopie Photoshopu ani hotový instalátor.
 Každý použije vlastní licencovanou instalaci Adobe a vlastní dovolené zdroje
@@ -11,7 +11,7 @@ a zvládla CR3, masku Obloha a AI odšum. Není zaručená plná podpora všech 
 filtrů nebo cloudových funkcí. Oprava odhadu paměti DXCore je prototyp pro
 konkrétní RX 6950 XT, ne univerzální profil pro všechny karty.
 
-1. Projdi [sestavení a spouštění](build.md).
+1. Projdi [přesný postup pro CachyOS](cachyos.md).
 2. Vyplň vlastní `local.json` podle příkladu. Nikdy ho nepřidávej do Gitu.
 3. Nejdřív spusť diagnostiku `--verify-gpu`, potom editor.
 4. Výstupy ukládej do běžných linuxových složek, dostupných z Wine přes Z:.

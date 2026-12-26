@@ -1,5 +1,7 @@
 # Build and launch
 
+For copy-and-paste commands and a clean-prefix check on CachyOS, start with the [Czech reproducible guide](cachyos.md).
+
 This is a recipe for a private Wine build, not an Adobe installer. Keep a
 known-working Wine prefix and avoid modifying the system Wine or its DLLs.
 
