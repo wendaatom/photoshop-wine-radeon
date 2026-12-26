@@ -1,4 +1,4 @@
-# Photoshop 28.0 (2027) + Camera Raw 19.0 on Wine / Radeon
+# Adobe Photoshop 28.0 (2027) + Camera Raw 19.0 on Wine / Radeon
 
 An unofficial, source-only compatibility project. It does not install Photoshop,
 replace activation, or ship any Adobe, Microsoft or user files.
