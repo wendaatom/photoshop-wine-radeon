@@ -1,0 +1,189 @@
+--- a/dlls/windows.ui/inputpane.c
++++ b/dlls/windows.ui/inputpane.c
+@@ -18,6 +18,7 @@
+  */
+ 
+ #include "private.h"
++#include "weakref.h"
+ #include "initguid.h"
+ #include "inputpaneinterop.h"
+ 
+@@ -25,11 +26,22 @@
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(ui);
+ 
++struct inputpane_subscription
++{
++    struct inputpane_subscription *next;
++    ITypedEventHandler_InputPane_InputPaneVisibilityEventArgs *handler;
++    EventRegistrationToken token;
++};
++
++static LONG64 next_inputpane_token;
++
+ struct inputpane
+ {
+     IInputPane IInputPane_iface;
+     IInputPane2 IInputPane2_iface;
+-    LONG ref;
++    struct weak_reference_source weak_source;
++    SRWLOCK subscriptions_lock;
++    struct inputpane_subscription *showing, *hiding;
+ };
+ 
+ static inline struct inputpane *impl_from_IInputPane( IInputPane *iface )
+@@ -57,6 +69,11 @@
+         *out = &impl->IInputPane2_iface;
+     }
+ 
++    else if (IsEqualGUID( iid, &IID_IWeakReferenceSource ))
++    {
++        *out = &impl->weak_source.IWeakReferenceSource_iface;
++    }
++
+     if (!*out)
+     {
+         FIXME( "%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid( iid ) );
+@@ -70,19 +87,35 @@
+ static ULONG WINAPI inputpane_AddRef( IInputPane *iface )
+ {
+     struct inputpane *impl = impl_from_IInputPane( iface );
+-    ULONG ref = InterlockedIncrement( &impl->ref );
++    ULONG ref = weak_reference_strong_add_ref( &impl->weak_source );
+     TRACE( "iface %p, ref %lu.\n", iface, ref );
+     return ref;
+ }
+ 
++static void inputpane_clear_subscriptions( struct inputpane_subscription *entry )
++{
++    while (entry)
++    {
++        struct inputpane_subscription *next = entry->next;
++        IUnknown_Release( (IUnknown *)entry->handler );
++        free( entry );
++        entry = next;
++    }
++}
++
+ static ULONG WINAPI inputpane_Release( IInputPane *iface )
+ {
+     struct inputpane *impl = impl_from_IInputPane( iface );
+-    ULONG ref = InterlockedDecrement( &impl->ref );
++    ULONG ref = weak_reference_strong_release( &impl->weak_source );
+ 
+     TRACE( "iface %p, ref %lu.\n", iface, ref );
+ 
+-    if (!ref) free( impl );
++    if (!ref)
++    {
++        inputpane_clear_subscriptions( impl->showing );
++        inputpane_clear_subscriptions( impl->hiding );
++        free( impl );
++    }
+     return ref;
+ }
+ 
+@@ -104,28 +137,72 @@
+     return E_NOTIMPL;
+ }
+ 
++/* Keep real subscriptions even on desktop backends without an input pane.
++ * No visibility transition is synthesized when the backend cannot show a keyboard. */
++static HRESULT inputpane_subscribe( struct inputpane *impl, struct inputpane_subscription **head,
++                                    ITypedEventHandler_InputPane_InputPaneVisibilityEventArgs *handler,
++                                    EventRegistrationToken *token )
++{
++    struct inputpane_subscription *entry;
++    if (!token) return E_POINTER;
++    token->value = 0;
++    if (!handler) return E_POINTER;
++    if (!(entry = malloc( sizeof(*entry) ))) return E_OUTOFMEMORY;
++    IUnknown_AddRef( (IUnknown *)handler );
++    entry->handler = handler;
++    entry->token.value = InterlockedIncrement64( &next_inputpane_token );
++    *token = entry->token;
++    AcquireSRWLockExclusive( &impl->subscriptions_lock );
++    entry->next = *head;
++    *head = entry;
++    ReleaseSRWLockExclusive( &impl->subscriptions_lock );
++    return S_OK;
++}
++
++static HRESULT inputpane_unsubscribe( struct inputpane *impl, struct inputpane_subscription **head,
++                                      EventRegistrationToken token )
++{
++    struct inputpane_subscription **cursor, *entry;
++    AcquireSRWLockExclusive( &impl->subscriptions_lock );
++    for (cursor = head; (entry = *cursor); cursor = &entry->next)
++    {
++        if (entry->token.value != token.value) continue;
++        *cursor = entry->next;
++        break;
++    }
++    ReleaseSRWLockExclusive( &impl->subscriptions_lock );
++    if (!entry) return E_INVALIDARG;
++    IUnknown_Release( (IUnknown *)entry->handler );
++    free( entry );
++    return S_OK;
++}
++
+ static HRESULT WINAPI inputpane_add_Showing( IInputPane *iface, ITypedEventHandler_InputPane_InputPaneVisibilityEventArgs *handler, EventRegistrationToken *token )
+ {
+-    FIXME( "iface %p, handler %p, token %p stub!\n", iface, handler, token);
+-    return E_NOTIMPL;
++    struct inputpane *impl = impl_from_IInputPane( iface );
++    TRACE( "iface %p, handler %p, token %p.\n", iface, handler, token );
++    return inputpane_subscribe( impl, &impl->showing, handler, token );
+ }
+ 
+ static HRESULT WINAPI inputpane_remove_Showing( IInputPane *iface, EventRegistrationToken token )
+ {
+-    FIXME( "iface %p, token %#I64x stub!\n", iface, token.value );
+-    return E_NOTIMPL;
++    struct inputpane *impl = impl_from_IInputPane( iface );
++    TRACE( "iface %p, token %#I64x.\n", iface, token.value );
++    return inputpane_unsubscribe( impl, &impl->showing, token );
+ }
+ 
+ static HRESULT WINAPI inputpane_add_Hiding( IInputPane *iface, ITypedEventHandler_InputPane_InputPaneVisibilityEventArgs *handler, EventRegistrationToken *token )
+ {
+-    FIXME( "iface %p, handler %p, token %p stub!\n", iface, handler, token);
+-    return E_NOTIMPL;
++    struct inputpane *impl = impl_from_IInputPane( iface );
++    TRACE( "iface %p, handler %p, token %p.\n", iface, handler, token );
++    return inputpane_subscribe( impl, &impl->hiding, handler, token );
+ }
+ 
+ static HRESULT WINAPI inputpane_remove_Hiding( IInputPane *iface, EventRegistrationToken token )
+ {
+-    FIXME( "iface %p, token %#I64x stub!\n", iface, token.value );
+-    return E_NOTIMPL;
++    struct inputpane *impl = impl_from_IInputPane( iface );
++    TRACE( "iface %p, token %#I64x.\n", iface, token.value );
++    return inputpane_unsubscribe( impl, &impl->hiding, token );
+ }
+ 
+ static HRESULT WINAPI inputpane_OccludedRect( IInputPane *iface, Rect *value )
+@@ -272,6 +349,7 @@
+ static HRESULT WINAPI factory_ActivateInstance( IActivationFactory *iface, IInspectable **instance )
+ {
+     struct inputpane *impl;
++    HRESULT hr;
+ 
+     TRACE( "iface %p, instance %p.\n", iface, instance );
+ 
+@@ -283,7 +361,13 @@
+ 
+     impl->IInputPane_iface.lpVtbl = &inputpane_vtbl;
+     impl->IInputPane2_iface.lpVtbl = &inputpane2_vtbl;
+-    impl->ref = 1;
++    if (FAILED(hr = weak_reference_source_init( &impl->weak_source, (IUnknown *)&impl->IInputPane_iface )))
++    {
++        *instance = NULL;
++        free( impl );
++        return hr;
++    }
++    InitializeSRWLock( &impl->subscriptions_lock );
+ 
+     *instance = (IInspectable *)&impl->IInputPane_iface;
+     return S_OK;

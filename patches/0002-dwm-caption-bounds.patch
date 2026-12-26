@@ -1,0 +1,106 @@
+--- a/dlls/dwmapi/dwmapi_main.c
++++ b/dlls/dwmapi/dwmapi_main.c
+@@ -20,6 +20,7 @@
+  */
+ 
+ #include <stdarg.h>
++#include <limits.h>
+ 
+ #include "winternl.h"
+ #define COBJMACROS
+@@ -179,6 +180,84 @@
+     return FALSE;
+ }
+ 
++/* Use Wine's nonclient hit-test rather than inventing button sizes. Calling
++ * DefWindowProc directly avoids re-entering the application's window proc
++ * (which may itself ask for these bounds while handling a window message).
++ * GetTitleBarInfo supplies a vertical bound; both sides are examined for RTL. */
++static HRESULT get_caption_button_bounds(HWND hwnd, RECT *bounds)
++{
++    DPI_AWARENESS_CONTEXT context;
++    TITLEBARINFO title = { sizeof(title) };
++    RECT frame;
++    LONG x, y, start, end, top, bottom, band, width, left_end, right_start;
++    UINT dpi;
++    LONG style;
++    BOOL found = FALSE;
++    HRESULT hr = S_OK;
++
++    style = GetWindowLongW(hwnd, GWL_STYLE);
++    if (style & WS_CHILD) return E_HANDLE;
++    SetRectEmpty(bounds);
++    if (!(style & WS_SYSMENU) || (style & WS_CAPTION) != WS_CAPTION || IsIconic(hwnd))
++        return S_OK;
++
++    context = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE);
++    if (!GetWindowRect(hwnd, &frame))
++    {
++        hr = HRESULT_FROM_WIN32(GetLastError());
++        goto done;
++    }
++    if (frame.left < SHRT_MIN || frame.top < SHRT_MIN || frame.right > SHRT_MAX || frame.bottom > SHRT_MAX)
++    {
++        hr = E_NOTIMPL; /* WM_NCHITTEST packs two signed 16-bit screen coordinates. */
++        goto done;
++    }
++    dpi = GetDpiForWindow(hwnd);
++    if (!dpi) dpi = USER_DEFAULT_SCREEN_DPI;
++    top = frame.top;
++    band = GetSystemMetricsForDpi(SM_CYCAPTION, dpi) + GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) +
++           GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi) + 2;
++    if (GetTitleBarInfo(hwnd, &title))
++        band = max(band, title.rcTitleBar.bottom - top + 1);
++    bottom = min(frame.bottom, top + min(band, 384));
++    width = 4 * max(GetSystemMetricsForDpi(SM_CXSIZE, dpi), GetSystemMetricsForDpi(SM_CXSMSIZE, dpi)) +
++            2 * GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
++    width = min(max(width, 32), 640);
++    left_end = min(frame.right, frame.left + width);
++    right_start = max(left_end, frame.right - width);
++    for (y = top; y < bottom; y++)
++    {
++        start = frame.left;
++        end = left_end;
++        for (;;)
++        {
++            for (x = start; x < end; x++)
++            {
++                LRESULT hit = DefWindowProcW(hwnd, WM_NCHITTEST, 0, MAKELPARAM((SHORT)x, (SHORT)y));
++                if (hit != HTCLOSE && hit != HTMINBUTTON && hit != HTMAXBUTTON && hit != HTHELP) continue;
++                if (!found)
++                {
++                    SetRect(bounds, x - frame.left, y - frame.top, x - frame.left + 1, y - frame.top + 1);
++                    found = TRUE;
++                }
++                else
++                {
++                    bounds->left = min(bounds->left, x - frame.left);
++                    bounds->top = min(bounds->top, y - frame.top);
++                    bounds->right = max(bounds->right, x - frame.left + 1);
++                    bounds->bottom = max(bounds->bottom, y - frame.top + 1);
++                }
++            }
++            if (end == frame.right) break;
++            start = right_start;
++            end = frame.right;
++        }
++    }
++done:
++    if (context) SetThreadDpiAwarenessContext(context);
++    return hr;
++}
++
+ /**********************************************************************
+  *           DwmGetWindowAttribute         (DWMAPI.@)
+  */
+@@ -195,6 +274,10 @@
+         return E_HANDLE;
+ 
+     switch (attribute) {
++    case DWMWA_CAPTION_BUTTON_BOUNDS:
++        if (!pv_attribute) return E_INVALIDARG;
++        if (size < sizeof(RECT)) return E_NOT_SUFFICIENT_BUFFER;
++        return get_caption_button_bounds(hwnd, pv_attribute);
+     case DWMWA_EXTENDED_FRAME_BOUNDS:
+     {
+         RECT *rect = (RECT *)pv_attribute;

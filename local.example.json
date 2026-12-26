@@ -1,0 +1,16 @@
+{
+  "wine_prefix": "/absolute/path/to/your/licensed-wine-prefix",
+  "wine": "/absolute/path/to/private-wine/bin/wine",
+  "wineserver": "/absolute/path/to/private-wine/bin/wineserver",
+  "photoshop": "Program Files/Adobe/Adobe Photoshop 2027/Photoshop.exe",
+  "state_dir": "/absolute/path/outside/the/prefix/radeon-state",
+  "dlls": {
+    "dxgi.dll": "/absolute/path/to/dxvk/x64/dxgi.dll",
+    "d3d11.dll": "/absolute/path/to/dxvk/x64/d3d11.dll",
+    "d3d10core.dll": "/absolute/path/to/dxvk/x64/d3d10core.dll",
+    "d3d12.dll": "/absolute/path/to/vkd3d-proton/x64/d3d12.dll",
+    "d3d12core.dll": "/absolute/path/to/vkd3d-proton/x64/d3d12core.dll",
+    "dxcore.dll": "/absolute/path/to/your-built-dxcore.dll",
+    "d3dcompiler_47.dll": "/absolute/path/to/your-authorized-d3dcompiler_47.dll"
+  }
+}
