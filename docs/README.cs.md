@@ -1,4 +1,4 @@
-# Photoshop 28.0 (2027) + Camera Raw 19.0 pod Wine na Radeonu
+# Adobe Photoshop 28.0 (2027) + Camera Raw 19.0 pod Wine na Radeonu
 
 Toto je **veřejný zdrojový projekt**, ne kopie Photoshopu ani hotový instalátor.
 Každý použije vlastní licencovanou instalaci Adobe a vlastní dovolené zdroje
